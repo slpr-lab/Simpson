@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simpson</title>
+  <meta name="description" content="Audio samples for Simpson (ICLR 2027), a speaker embedder that measures similarity like a person.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+<main class="container">
+
+  <!-- ===================== Header ===================== -->
+  <section class="section-card">
+    <div class="text-center">
+      <h1 class="title">Beyond Speaker Verification:</h1>
+      <h3 class="subtitle">Speaker Embeddings for Perceptual Similarity</h3>
+      <p class="venue">| <span>ICLR 2027</span> |</p>
+      <div class="authors">
+        <span>Junwon Moon</span>,
+        <span>Seungbeom Kim</span>,
+        <span>Hoseong Ahn</span>,
+        <span>Kyuhong Shim</span>
+      </div>
+      <p class="affiliations">Sungkyunkwan University</p>
+      <p class="badges">
+        <a href="https://openreview.net/forum?id=yAeuz6RyBD" target="_blank" rel="noopener"><img src="assets/badges/openreview.svg" alt="OpenReview: ICLR 2027"></a>
+        <a><img src="assets/badges/arxiv.svg" alt="arXiv: Paper"></a>
+        <a href="https://huggingface.co/slpr-lab/Simpson" target="_blank" rel="noopener"><img src="assets/badges/huggingface.svg" alt="Hugging Face: Model"></a>
+        <a href="https://github.com/slpr-lab/Simpson" target="_blank" rel="noopener"><img src="assets/badges/github.svg" alt="GitHub: Code"></a>
+      </p>
+    </div>
+
+    <p class="abstract">
+      <b>Abstract.</b>
+      Speaker embedders are trained to verify whether two utterances come from the same speaker.
+      However, the same embedders increasingly serve as evaluation metrics, reward models, and data filters for a different purpose: estimating how similar two voices sound to human listeners.
+      We first show that verification-trained embedders do not reliably preserve perceptual similarity rankings, and provide empirical evidence that verification training can contribute to this mismatch.
+      For a speaker embedder widely used in text-to-speech (TTS) evaluation, scores on different-speaker pairs exhibit almost no correlation with human ratings.
+      Our theoretical analysis examines the optimal embedding geometry under the verification objective, which collapses intra-speaker variation and spreads speakers uniformly.
+      We prove that this geometry is invariant to inter-speaker perceptual similarity rankings and show empirically that existing speaker embedders closely approach it.
+      Building on this analysis, we propose <b>Simpson</b>, a speaker embedder that measures <b>Sim</b>ilarity like a <b>p</b>er<b>son</b>.
+      Simpson augments the verification objective with a ranking objective to learn perceptual similarity rankings without human similarity labels.
+      The ordering targets are derived from a frozen self-supervised backbone and Simpson's own exponential moving average (EMA) teacher.
+      An optional preference stage further refines the model using a small set of human similarity labels.
+      Across natural, converted, and synthetic speech, Simpson achieves the highest correlation with human ratings among the publicly available embedders evaluated, reaching a Spearman rank correlation of 0.79 on different-speaker pairs where verification-trained embedders show near-zero correlation.
+      We further demonstrate Simpson's practical effectiveness in downstream tasks, both as an evaluation metric for TTS and as a reward function for group relative policy optimization (GRPO).
+    </p>
+
+    <p class="mb-1"><b>Contents</b></p>
+    <ul class="contents">
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#zero-shot">Zero-Shot TTS on Seed-TTS test-en</a></li>
+      <li><a href="#different-speakers">Different Speakers Rated Similar by Listeners</a></li>
+      <li><a href="#same-speaker">Two Recordings of the Same Speaker</a></li>
+      <li><a href="#reward">Simpson as a Reward for TTS</a></li>
+    </ul>
+  </section>
+
+  <!-- ===================== Overview ===================== -->
+  <section class="section-card" id="overview">
+    <h2 class="section-title">Overview</h2>
+    <figure class="paper-figure">
+      <img src="figures/overview.png" alt="Verification-trained embedders do not match the perceptual similarity ranking, whereas Simpson does. For a VoxSim pair of different speakers with similar voices, rated 5 of 6 by listeners, WavLM-ECAPA gives a negative cosine and Simpson a high one.">
+      <figcaption>
+        <b>Figure 1:</b> (Left): existing speaker embedders are trained for verification but used for perceptual similarity ranking, whereas Simpson is trained directly for ranking.
+        (Right): a VoxSim pair of two different speakers rated 5 on a 6-point scale; WavLM(Large)-ECAPA gives a cosine similarity of &minus;0.143, whereas Simpson gives 0.871.
+      </figcaption>
+    </figure>
+    <figure class="paper-figure">
+      <img src="figures/distribution.png" alt="Histograms of cosine similarity on 878 different-speaker pairs for WavLM(Large)-ECAPA, ECAPA-TDNN and Simpson. Only Simpson separates the pairs that listeners rated above 3 from the rest.">
+      <figcaption>
+        <b>Figure 2:</b> VoxSim test, 878 different-speaker pairs: cosine distribution of the pairs listeners rated above 3 (colored) and at most 3 (grey), per embedder.
+        The dashed line is the embedder's median over all 878 pairs.
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ===================== Zero-Shot TTS on Seed-TTS test-en ===================== -->
+  <section class="section-card" id="zero-shot">
+    <h2 class="section-title">Zero-Shot TTS on Seed-TTS test-en</h2>
+    <div class="table-responsive">
+      <table class="table table-hover sample-table zs-table">
+        <thead>
+          <tr>
+            <th>Prompt</th>
+            <th class="col-text">Text</th>
+            <th>Llasa-1B</th>
+            <th>WavLM(Large)-ECAPA</th>
+            <th>Simpson + DPO (Ours)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/seedtts/seed04_prompt.wav"></audio><span class="prompt-text">common_voice_en_19619551</span></td>
+            <td class="text-cell" data-label="Text">Movies made for television are not included.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/seedtts/seed04_synth.wav"></audio></td>
+            <td data-label="WavLM(Large)-ECAPA">0.449</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.898</b></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/seedtts/seed03_prompt.wav"></audio><span class="prompt-text">common_voice_en_188092</span></td>
+            <td class="text-cell" data-label="Text">He also tried to remember some good stories to relate as he sheared the sheep.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/seedtts/seed03_synth.wav"></audio></td>
+            <td data-label="WavLM(Large)-ECAPA">0.446</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.901</b></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/seedtts/seed00_prompt.wav"></audio><span class="prompt-text">common_voice_en_167249</span></td>
+            <td class="text-cell" data-label="Text">Take these capsules over to Mrs. David&#x27;s house.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/seedtts/seed00_synth.wav"></audio></td>
+            <td data-label="WavLM(Large)-ECAPA">0.399</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.905</b></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/seedtts/seed01_prompt.wav"></audio><span class="prompt-text">common_voice_en_29495818</span></td>
+            <td class="text-cell" data-label="Text">That&#x27;s the day I&#x27;ll have you guys take the test.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/seedtts/seed01_synth.wav"></audio></td>
+            <td data-label="WavLM(Large)-ECAPA">0.437</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.911</b></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/seedtts/seed02_prompt.wav"></audio><span class="prompt-text">common_voice_en_21589881</span></td>
+            <td class="text-cell" data-label="Text">The language from which the lexicon is derived is called the &quot;lexifier&quot;.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/seedtts/seed02_synth.wav"></audio></td>
+            <td data-label="WavLM(Large)-ECAPA">0.442</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.951</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="source-note">Selected outputs of Llasa-1B that match the voice of the prompt. Scores are the cosine between the embeddings of the prompt and the output. Prompts are from <a href="https://commonvoice.mozilla.org" target="_blank" rel="noopener">Common Voice</a> (CC0).</p>
+  </section>
+
+  <!-- ===================== Different Speakers Rated Similar by Listeners ===================== -->
+  <section class="section-card" id="different-speakers">
+    <h2 class="section-title">Different Speakers Rated Similar by Listeners</h2>
+    <div class="table-responsive">
+      <table class="table table-hover sample-table pair-table">
+        <thead>
+          <tr>
+            <th>Utterance A</th>
+            <th>Utterance B</th>
+            <th>Human (1&ndash;6)</th>
+            <th>WavLM(Large)-ECAPA</th>
+            <th>Simpson + DPO (Ours)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="Utterance A"><audio controls preload="metadata" src="audio/voxsim/vox05_A.wav"></audio><span class="prompt-text">America Ferrera<br>id10044/7H3y5IjDA6s/00005</span></td>
+            <td data-label="Utterance B"><audio controls preload="metadata" src="audio/voxsim/vox05_B.wav"></audio><span class="prompt-text">Cher<br>id10148/St7LYcFgis8/00010</span></td>
+            <td data-label="Human (1&ndash;6)">4.5</td>
+            <td data-label="WavLM(Large)-ECAPA">&minus;0.104</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.558</b></td>
+          </tr>
+          <tr>
+            <td data-label="Utterance A"><audio controls preload="metadata" src="audio/voxsim/vox06_A.wav"></audio><span class="prompt-text">Garry Marshall<br>id10326/xfLlhLcNhBY/00004</span></td>
+            <td data-label="Utterance B"><audio controls preload="metadata" src="audio/voxsim/vox06_B.wav"></audio><span class="prompt-text">John Corbett<br>id10525/HtBbOQ6Yab8/00027</span></td>
+            <td data-label="Human (1&ndash;6)">5.0</td>
+            <td data-label="WavLM(Large)-ECAPA">&minus;0.140</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.582</b></td>
+          </tr>
+          <tr>
+            <td data-label="Utterance A"><audio controls preload="metadata" src="audio/voxsim/vox00_A.wav"></audio><span class="prompt-text">Julia Louis-Dreyfus<br>id10572/0lQ2j2C05PI/00004</span></td>
+            <td data-label="Utterance B"><audio controls preload="metadata" src="audio/voxsim/vox00_B.wav"></audio><span class="prompt-text">Karla Souza<br>id10586/YYl7evawZnw/00018</span></td>
+            <td data-label="Human (1&ndash;6)">6.0</td>
+            <td data-label="WavLM(Large)-ECAPA">0.070</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.644</b></td>
+          </tr>
+          <tr>
+            <td data-label="Utterance A"><audio controls preload="metadata" src="audio/voxsim/vox04_A.wav"></audio><span class="prompt-text">Roma Downey<br>id10997/0g9pDqvGVoE/00008</span></td>
+            <td data-label="Utterance B"><audio controls preload="metadata" src="audio/voxsim/vox04_B.wav"></audio><span class="prompt-text">Taylor Swift<br>id11154/nbK4XxjJ1Hw/00013</span></td>
+            <td data-label="Human (1&ndash;6)">4.5</td>
+            <td data-label="WavLM(Large)-ECAPA">&minus;0.019</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.698</b></td>
+          </tr>
+          <tr>
+            <td data-label="Utterance A"><audio controls preload="metadata" src="audio/voxsim/vox07_A.wav"></audio><span class="prompt-text">America Ferrera<br>id10044/gLyY2KDtCUs/00004</span></td>
+            <td data-label="Utterance B"><audio controls preload="metadata" src="audio/voxsim/vox07_B.wav"></audio><span class="prompt-text">Elaine Hendrix<br>id10281/ni6gO5jDLJE/00011</span></td>
+            <td data-label="Human (1&ndash;6)">5.0</td>
+            <td data-label="WavLM(Large)-ECAPA">&minus;0.143</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.741</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="source-note">Selected pairs from the VoxSim test set. Human is the mean listener rating, and scores are the cosine between the two embeddings. Audio is from <a href="https://www.robots.ox.ac.uk/~vgg/data/voxceleb/" target="_blank" rel="noopener">VoxCeleb1</a> (CC BY 4.0, copyright remains with the original owners of the videos).</p>
+  </section>
+
+  <!-- ===================== Two Recordings of the Same Speaker ===================== -->
+  <section class="section-card" id="same-speaker">
+    <h2 class="section-title">Two Recordings of the Same Speaker</h2>
+    <div class="table-responsive">
+      <table class="table table-hover sample-table pair-table">
+        <thead>
+          <tr>
+            <th>Recording A</th>
+            <th>Recording B</th>
+            <th>Human (1&ndash;6)</th>
+            <th>WavLM(Large)-ECAPA</th>
+            <th>Simpson + DPO (Ours)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="Recording A"><audio controls preload="metadata" src="audio/voxsim/vox12_A.wav"></audio><span class="prompt-text">Preity Zinta<br>id10943/7_h0_dHd7_w/00031</span></td>
+            <td data-label="Recording B"><audio controls preload="metadata" src="audio/voxsim/vox12_B.wav"></audio><span class="prompt-text">Preity Zinta<br>id10943/DdNV2ZDAs_0/00004</span></td>
+            <td data-label="Human (1&ndash;6)">5.5</td>
+            <td data-label="WavLM(Large)-ECAPA">0.387</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.848</b></td>
+          </tr>
+          <tr>
+            <td data-label="Recording A"><audio controls preload="metadata" src="audio/voxsim/vox09_A.wav"></audio><span class="prompt-text">Carrie Underwood<br>id10130/GGEFDMP36o8/00006</span></td>
+            <td data-label="Recording B"><audio controls preload="metadata" src="audio/voxsim/vox09_B.wav"></audio><span class="prompt-text">Carrie Underwood<br>id10130/Z-bPrDRGq2w/00001</span></td>
+            <td data-label="Human (1&ndash;6)">5.0</td>
+            <td data-label="WavLM(Large)-ECAPA">0.414</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.851</b></td>
+          </tr>
+          <tr>
+            <td data-label="Recording A"><audio controls preload="metadata" src="audio/voxsim/vox10_A.wav"></audio><span class="prompt-text">Nelly Furtado<br>id10870/KK6k_PziFI8/00017</span></td>
+            <td data-label="Recording B"><audio controls preload="metadata" src="audio/voxsim/vox10_B.wav"></audio><span class="prompt-text">Nelly Furtado<br>id10870/Y-PJPns3-YU/00010</span></td>
+            <td data-label="Human (1&ndash;6)">5.5</td>
+            <td data-label="WavLM(Large)-ECAPA">0.431</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.854</b></td>
+          </tr>
+          <tr>
+            <td data-label="Recording A"><audio controls preload="metadata" src="audio/voxsim/vox08_A.wav"></audio><span class="prompt-text">Nelly Furtado<br>id10870/MZYGATXMOxU/00016</span></td>
+            <td data-label="Recording B"><audio controls preload="metadata" src="audio/voxsim/vox08_B.wav"></audio><span class="prompt-text">Nelly Furtado<br>id10870/MZYGATXMOxU/00043</span></td>
+            <td data-label="Human (1&ndash;6)">6.0</td>
+            <td data-label="WavLM(Large)-ECAPA">0.321</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.864</b></td>
+          </tr>
+          <tr>
+            <td data-label="Recording A"><audio controls preload="metadata" src="audio/voxsim/vox11_A.wav"></audio><span class="prompt-text">Shraddha Kapoor<br>id11089/8mrFVU7BCZc/00002</span></td>
+            <td data-label="Recording B"><audio controls preload="metadata" src="audio/voxsim/vox11_B.wav"></audio><span class="prompt-text">Shraddha Kapoor<br>id11089/dg1HrPpOCHE/00023</span></td>
+            <td data-label="Human (1&ndash;6)">5.5</td>
+            <td data-label="WavLM(Large)-ECAPA">0.444</td>
+            <td data-label="Simpson + DPO (Ours)"><b>0.891</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="source-note">Selected same-speaker pairs from the VoxSim test set that listeners rated 5 or higher. Audio is from <a href="https://www.robots.ox.ac.uk/~vgg/data/voxceleb/" target="_blank" rel="noopener">VoxCeleb1</a> (CC BY 4.0, copyright remains with the original owners of the videos).</p>
+  </section>
+
+  <!-- ===================== Simpson as a Reward for TTS ===================== -->
+  <section class="section-card" id="reward">
+    <h2 class="section-title">Simpson as a Reward for TTS</h2>
+    <div class="table-responsive">
+      <table class="table table-hover sample-table zs-table">
+        <thead>
+          <tr>
+            <th>Prompt</th>
+            <th class="col-text">Text</th>
+            <th>Llasa-1B</th>
+            <th>WavLM(Large)-ECAPA reward</th>
+            <th>Simpson reward</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/grpo/00_prompt.wav"></audio><span class="prompt-text">7.88 s</span></td>
+            <td class="text-cell" data-label="Text">At the end of each level, players must defeat a boss.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/grpo/00_base.wav"></audio><span class="prompt-text">4.00 s</span></td>
+            <td data-label="WavLM(Large)-ECAPA reward"><audio controls preload="metadata" src="audio/grpo/00_wavlm.wav"></audio><span class="prompt-text">6.28 s</span></td>
+            <td data-label="Simpson reward"><audio controls preload="metadata" src="audio/grpo/00_simpson.wav"></audio><span class="prompt-text">4.28 s</span></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/grpo/01_prompt.wav"></audio><span class="prompt-text">3.98 s</span></td>
+            <td class="text-cell" data-label="Text">He was also state champion in cross country.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/grpo/01_base.wav"></audio><span class="prompt-text">2.94 s</span></td>
+            <td data-label="WavLM(Large)-ECAPA reward"><audio controls preload="metadata" src="audio/grpo/01_wavlm.wav"></audio><span class="prompt-text">5.30 s</span></td>
+            <td data-label="Simpson reward"><audio controls preload="metadata" src="audio/grpo/01_simpson.wav"></audio><span class="prompt-text">3.36 s</span></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/grpo/02_prompt.wav"></audio><span class="prompt-text">4.74 s</span></td>
+            <td class="text-cell" data-label="Text">Today, the old observatory is no longer used for research.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/grpo/02_base.wav"></audio><span class="prompt-text">5.34 s</span></td>
+            <td data-label="WavLM(Large)-ECAPA reward"><audio controls preload="metadata" src="audio/grpo/02_wavlm.wav"></audio><span class="prompt-text">7.16 s</span></td>
+            <td data-label="Simpson reward"><audio controls preload="metadata" src="audio/grpo/02_simpson.wav"></audio><span class="prompt-text">5.20 s</span></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/grpo/03_prompt.wav"></audio><span class="prompt-text">5.86 s</span></td>
+            <td class="text-cell" data-label="Text">Also that year, he collaborated with Evan Dando on a new Lemonheads album.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/grpo/03_base.wav"></audio><span class="prompt-text">7.10 s</span></td>
+            <td data-label="WavLM(Large)-ECAPA reward"><audio controls preload="metadata" src="audio/grpo/03_wavlm.wav"></audio><span class="prompt-text">8.30 s</span></td>
+            <td data-label="Simpson reward"><audio controls preload="metadata" src="audio/grpo/03_simpson.wav"></audio><span class="prompt-text">5.94 s</span></td>
+          </tr>
+          <tr>
+            <td data-label="Prompt"><audio controls preload="metadata" src="audio/grpo/04_prompt.wav"></audio><span class="prompt-text">6.08 s</span></td>
+            <td class="text-cell" data-label="Text">Stepping outside, he encounters four rich frat boys burning a homeless man alive.</td>
+            <td data-label="Llasa-1B"><audio controls preload="metadata" src="audio/grpo/04_base.wav"></audio><span class="prompt-text">8.20 s</span></td>
+            <td data-label="WavLM(Large)-ECAPA reward"><audio controls preload="metadata" src="audio/grpo/04_wavlm.wav"></audio><span class="prompt-text">12.88 s</span></td>
+            <td data-label="Simpson reward"><audio controls preload="metadata" src="audio/grpo/04_simpson.wav"></audio><span class="prompt-text">7.52 s</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="source-note">Llasa-1B before reinforcement learning, and after GRPO with WavLM(Large)-ECAPA or Simpson as the similarity reward. The word error rate is 0 for every output shown. Prompts are from Common Voice (CC0).</p>
+  </section>
+
+</main>
+<footer class="site-footer">
+  <a href="#">Back to top</a>
+</footer>
+</body>
+</html>
